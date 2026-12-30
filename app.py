@@ -98,7 +98,8 @@ except Exception as _e:
     LANG_SUPPORT_OK = False
     logger.warning("[App] Language support unavailable: %s", _e)
 
-# ── Self-learning core modules ────────────────────────────────────────────────
+# ── Core ML + evidence modules ────────────────────────────────────────────────
+from core.evidence      import format_writing_style_risk, verify_claim
 from core.model_manager import manager           # thread-safe singleton
 from core.prediction    import predict_text      # unified ML + heuristic prediction
 from core.preprocessor  import preprocess        # shared NLP pipeline
@@ -407,7 +408,22 @@ def predict():
 
     try:
         pred = predict_text(raw_text)
+        evidence = verify_claim(raw_text)
+        style_risk = format_writing_style_risk(pred)
+
         return jsonify({
+            # Phase 3 evidence-first fields
+            "verdict":            evidence["verdict"],
+            "reason":             evidence["reason"],
+            "claim":              evidence["claim"],
+            "language":           evidence["language"],
+            "sources":            evidence["sources"],
+            "writing_style_risk": style_risk,
+            "evidence_status": {
+                "cached":    evidence["cached"],
+                "providers": evidence["providers"],
+            },
+            # Legacy compatibility fields
             "result":     pred["result"],
             "confidence": pred["confidence"],
             "fake_prob":  pred["fake_prob"],
@@ -486,9 +502,21 @@ def url_check():
 
         target_url = extracted.get("final_url", url)
         pred = predict_text(text[:MAX_TEXT_LENGTH])
+        evidence = verify_claim(f"{title}. {text[:600]}" if title else text[:600])
+        style_risk = format_writing_style_risk(pred)
         cred = source_credibility(target_url, title, text)
 
         return jsonify({
+            "verdict":            evidence["verdict"],
+            "reason":             evidence["reason"],
+            "claim":              evidence["claim"],
+            "language":           evidence["language"],
+            "sources":            evidence["sources"],
+            "writing_style_risk": style_risk,
+            "evidence_status": {
+                "cached":    evidence["cached"],
+                "providers": evidence["providers"],
+            },
             "result":      pred["result"],
             "confidence":  pred["confidence"],
             "fake_prob":   pred["fake_prob"],
@@ -579,8 +607,20 @@ def voice_check():
             }), 422
 
         pred = predict_text(transcript[:MAX_TEXT_LENGTH])
+        evidence = verify_claim(transcript[:600])
+        style_risk = format_writing_style_risk(pred)
 
         return jsonify({
+            "verdict":            evidence["verdict"],
+            "reason":             evidence["reason"],
+            "claim":              evidence["claim"],
+            "language":           evidence["language"],
+            "sources":            evidence["sources"],
+            "writing_style_risk": style_risk,
+            "evidence_status": {
+                "cached":    evidence["cached"],
+                "providers": evidence["providers"],
+            },
             "transcript": transcript,
             "word_count": word_count,
             "result":     pred["result"],
@@ -617,16 +657,32 @@ def lang_check():
     try:
         lang_result  = prepare_for_prediction(raw_text)
         english_text = lang_result.get("translated_text", raw_text)
+        detected_code = lang_result.get("detected_lang_code", "en")
 
         pred = predict_text(english_text)
+        # Search evidence in the original language for HI/MR, else English
+        evidence_lang = detected_code if detected_code in ("en", "hi", "mr") else "en"
+        evidence_text = raw_text if evidence_lang in ("hi", "mr") else english_text
+        evidence = verify_claim(evidence_text, language=evidence_lang)
+        style_risk = format_writing_style_risk(pred)
 
         return jsonify({
+            "verdict":            evidence["verdict"],
+            "reason":             evidence["reason"],
+            "claim":              evidence["claim"],
+            "language":           evidence["language"],
+            "sources":            evidence["sources"],
+            "writing_style_risk": style_risk,
+            "evidence_status": {
+                "cached":    evidence["cached"],
+                "providers": evidence["providers"],
+            },
             "result":              pred["result"],
             "confidence":          pred["confidence"],
             "fake_prob":           pred["fake_prob"],
             "real_prob":           pred["real_prob"],
             "word_count":          len(raw_text.split()),
-            "detected_lang_code":  lang_result.get("detected_lang_code", "en"),
+            "detected_lang_code":  detected_code,
             "detected_lang_name":  lang_result.get("detected_lang_name", "English"),
             "original_text":       raw_text,
             "translated_text":     english_text,
