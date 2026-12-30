@@ -111,8 +111,12 @@ def detect_script_language(text: str, hint: Optional[str] = None) -> str:
         return hint.lower()
     devanagari = sum(1 for ch in text if "\u0900" <= ch <= "\u097f")
     if devanagari >= 4:
-        # Basic Marathi lexical hints vs Hindi default
-        if any(w in text for w in ("आहे", "आहेत", "नाही", "म्हणाले", "झाले", "त्यांनी", "महाराष्ट्र")):
+        # Marathi-specific function words / verbs (avoid shared place names like महाराष्ट्र)
+        mr_markers = ("आहे", "आहेत", "नाही", "म्हणाले", "झाले", "त्यांनी", "आणि", "साठी", "केली", "केले")
+        hi_markers = ("है", "हैं", "नहीं", "और", "गई", "गया", "गए", "कहा", "किया", "में")
+        mr_hits = sum(1 for w in mr_markers if w in text.split())
+        hi_hits = sum(1 for w in hi_markers if w in text.split())
+        if mr_hits > hi_hits:
             return "mr"
         return "hi"
     return "en"

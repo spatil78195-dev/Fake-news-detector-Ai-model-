@@ -1,102 +1,127 @@
-# FakeGuard AI — Fake News Detector
+# FakeGuard AI
 
-AI-powered web application that detects whether a news article is **Fake** or **Real** using machine learning and NLP.
+Evidence-first news verification web app built with **Flask**, **HTML/CSS/vanilla JS**, and **scikit-learn**. Designed to run smoothly on Render's free plan.
 
-## Features
+## What It Does
+- **Evidence-first verdicts:** `True`, `False`, `Misleading`, or `Unverified`
+- **4 input modes:** Text (English, Hindi, Marathi), Link (SSRF-protected), Image (ELA + EXIF + noise heuristics), and Voice (transcription + claim check)
+- **Source search order:** Google Fact Check Tools API → NewsData.io (`en`, `hi`, `mr`) → GDELT DOC 2.0 fallback (free, no key)
+- **Honest separation of ML:** The classifier score is shown separately as **writing style risk**, never as factual truth. Missing search matches always return **Unverified**, never **False**.
+- **Public REST API (`v1`) & Telegram bot** included
 
-| Feature | Description |
-|---------|-------------|
-| ML prediction | TF-IDF + calibrated classifier with heuristic signals |
-| URL checker | Extract and analyze articles from URLs |
-| Image forensics | ELA + metadata analysis (optional deps) |
-| Voice analysis | Transcribe audio and predict (optional deps) |
-| Multi-language | Hindi/Marathi translation + prediction |
-| Admin dashboard | Model status, retrain, news fetch |
-| Self-learning | Scheduled news fetch + weekly retrain (MongoDB optional) |
+## Architecture
 
-## Quick start (local)
+```mermaid
+flowchart LR
+  UI["Web UI / Telegram Bot / API v1"] --> Flask["Flask App (app.py)"]
+  Flask --> Claim["Claim Extraction (core/evidence.py)"]
+  Claim --> FC["Google Fact Check Tools API"]
+  Claim --> ND["NewsData.io (EN / HI / MR)"]
+  ND -->|fallback| GDELT["GDELT DOC 2.0"]
+  Flask --> ML["Writing Style Risk (model.pkl)"]
+  Flask --> Feat["URL / Image / Voice / Lang"]
+  FC --> Verdict["Verdict: True / False / Misleading / Unverified"]
+  ND --> Verdict
+  GDELT --> Verdict
+```
+
+## Quick Start (Local)
 
 ```bash
-cd "Fake News Detector"
 python -m venv venv
 venv\Scripts\activate          # Windows
 # source venv/bin/activate     # macOS/Linux
 pip install -r requirements.txt
 python scripts/download_nltk.py
-python train_model.py          # if model.pkl is missing
+```
+
+Copy `.env.example` to `.env` and set the required values:
+
+```bash
+SECRET_KEY=<long-random-hex-secret>
+ADMIN_PASSWORD=<strong-admin-password>
+# Optional (GDELT fallback works without keys)
+FACTCHECK_API_KEY=<your-google-factcheck-api-key>
+NEWSDATA_API_KEY=<your-newsdata-api-key>
+```
+
+> Generate a secret key with:
+> `python -c "import secrets; print(secrets.token_hex(32))"`
+
+Start the app:
+
+```bash
 python app.py
 ```
 
+Open **http://localhost:5000** (admin panel at `/admin`, protected by login).
 
-## Deploy on Render
+## Training on Real Datasets (WELFake & IFND)
 
-1. Push the repo to GitHub (include `model.pkl`, `vectorizer.pkl`, `model_meta.pkl`).
-2. [Render](https://render.com) → **New Web Service** → connect repo.
-3. Settings:
-   - **Build command:** `pip install -r requirements.txt && python scripts/download_nltk.py`
-   - **Start command:** `gunicorn app:app --bind 0.0.0.0:$PORT`
-4. Add environment variables from `.env.example` (`SECRET_KEY`, optional `MONGO_URI`, `NEWSAPI_KEY`).
-5. Deploy.
+Synthetic dataset generation (`generate_dataset.py`) and auto-label retraining are **disabled**.
 
-Or use the included **`render.yaml`** blueprint.
+1. Download **WELFake** (`WELFake_Dataset.csv`) and **IFND** (`IFND.csv`) into `dataset/`.
+2. Train **locally or in Google Colab** (not on Render's free 512 MB tier):
+   ```bash
+   python train_model.py --welfake dataset/WELFake_Dataset.csv --ifnd dataset/IFND.csv
+   ```
+   Optional flags if your CSV column names differ: `--welfake-title`, `--welfake-text`, `--welfake-label`, `--welfake-invert`, `--ifnd-title`, `--ifnd-label`, `--ifnd-source`.
+3. This strips publisher/wire leakage, deduplicates rows, holds out a test set (grouped by source when available), and outputs `model.pkl`, `vectorizer.pkl`, `model_meta.pkl`, and `model_eval.json` with real Accuracy, Precision, Recall, F1, and Confusion Matrix metrics.
 
-## Deploy on Railway
+## Public REST API (v1)
 
-1. Push to GitHub.
-2. [Railway](https://railway.app) → **New Project** → **Deploy from GitHub**.
-3. Railway reads **`railway.toml`** and **`Procfile`** automatically.
-4. Set env vars in the Railway dashboard.
-5. Generate a public domain under **Settings → Networking**.
+- `GET /api/v1/health` — service and model readiness check
+- `GET /api/v1/docs` — JSON API specification
+- `POST /api/v1/verify` — verify a claim (rate limit: `20 per minute`)
 
-**Start command:** `gunicorn app:app --bind 0.0.0.0:$PORT`
-
-## API
-
-### `POST /predict`
-
-```json
-{ "text": "Your news article text..." }
+```bash
+curl -X POST http://localhost:5000/api/v1/verify \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Your claim or news headline here (at least 20 characters)."}'
 ```
 
-Response:
+Response fields: `verdict`, `reason`, `claim`, `language`, `sources`, `writing_style_risk`, `evidence_status`.
 
-```json
-{
-  "result": "Fake",
-  "confidence": 94.72,
-  "fake_prob": 94.72,
-  "real_prob": 5.28,
-  "word_count": 143
-}
+## Telegram Bot
+
+1. Create a bot with `@BotFather` on Telegram and copy its token.
+2. Set environment variables:
+   ```bash
+   TELEGRAM_BOT_TOKEN=<your-token>
+   FAKEGUARD_API_URL=https://your-app.onrender.com
+   ```
+3. Run:
+   ```bash
+   python integrations/telegram_bot.py
+   ```
+
+## Running Automated Tests
+
+Tests mock all external APIs (including formal-style fake claims, true news with no match, Hindi input, API failures, SSRF blocking, admin auth, and Telegram bot formatting):
+
+```bash
+python -m unittest discover -s tests -v
 ```
 
-### `GET /health`
+## Deploy on Render (Free Plan)
 
-```json
-{ "status": "ok", "model_loaded": true }
-```
+1. Connect this GitHub repository on [Render](https://render.com) (reads `render.yaml`).
+2. Set required env vars: `SECRET_KEY`, `ADMIN_PASSWORD`.
+3. Set optional env vars: `FACTCHECK_API_KEY`, `NEWSDATA_API_KEY`.
+4. Note: Keep model training local (Render free tier is for serving, not training). In-memory caching and rate limiting are built in to stay within free-plan limits.
 
-## Project structure
+## Screenshots
 
-```
-├── app.py                 Flask application
-├── train_model.py         Train and save model
-├── model.pkl              Trained classifier
-├── vectorizer.pkl         TF-IDF vectorizer
-├── model_meta.pkl         Threshold + metadata
-├── requirements.txt       Python dependencies
-├── Procfile               Render/Railway start command
-├── core/                  ML pipeline, prediction, heuristics
-├── features/              URL, image, voice, language modules
-├── scheduler/             Auto fetch + retrain jobs
-├── templates/             HTML pages
-└── static/                CSS + JavaScript
-```
+Add screenshots of your running app under `docs/screenshots/` (for example `home-light.png`, `home-dark.png`, `result-mobile.png`) and link them here:
 
-## Environment variables
+- Light mode desktop: `docs/screenshots/home-light.png` *(add after deploying)*
+- Dark mode / result card: `docs/screenshots/home-dark.png` *(add after deploying)*
+- Mobile (360px): `docs/screenshots/result-mobile.png` *(add after deploying)*
 
-See **`.env.example`** for all options.
+## Limitations & Disclaimer
 
-## Disclaimer
-
-Educational use only. Always verify news from multiple trusted sources.
+- News coverage is supporting context, **not** independent proof.
+- No search match returns **Unverified**, never **False**.
+- Writing style risk only measures language patterns and can be fooled by formal-sounding misinformation.
+- Image forensics (ELA/EXIF/noise) highlights potential edits but cannot verify real-world truth.
+- Always confirm important claims with multiple trusted sources.

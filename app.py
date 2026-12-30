@@ -439,6 +439,104 @@ def predict():
         return jsonify({"error": "Prediction failed. Please try again."}), 500
 
 
+# ===========================================================================
+# PUBLIC REST API v1  (documented at GET /api/v1/docs)
+# ===========================================================================
+
+@app.route("/api/v1/health", methods=["GET"])
+def v1_health():
+    """Public v1 health check."""
+    return jsonify({
+        "status": "ok",
+        "api_version": "1.0",
+        "model_loaded": manager.is_ready,
+    })
+
+
+@app.route("/api/v1/verify", methods=["POST"])
+@rate_limit("20 per minute")
+def v1_verify():
+    """
+    Public verification endpoint.
+    Body: { "text": "<claim or article>", "language": "en|hi|mr" (optional) }
+    """
+    data = request.get_json(silent=True) or {}
+    raw_text = str(data.get("text", "")).strip()
+    lang_hint = str(data.get("language", "")).strip().lower() or None
+
+    if len(raw_text) < 20:
+        return jsonify({"error": "Field 'text' must be at least 20 characters."}), 400
+    if len(raw_text) > MAX_TEXT_LENGTH:
+        return jsonify({"error": f"Field 'text' exceeds max length ({MAX_TEXT_LENGTH:,} chars)."}), 413
+    if lang_hint and lang_hint not in ("en", "hi", "mr"):
+        return jsonify({"error": "Field 'language' must be one of: en, hi, mr."}), 400
+
+    try:
+        evidence = verify_claim(raw_text, language=lang_hint)
+        writing_style_risk = None
+        if manager.is_ready:
+            try:
+                ml_text = raw_text
+                if evidence["language"] in ("hi", "mr") and LANG_SUPPORT_OK:
+                    ml_text = prepare_for_prediction(raw_text).get("translated_text", raw_text)
+                pred = predict_text(ml_text)
+                writing_style_risk = format_writing_style_risk(pred)
+            except Exception:
+                logger.warning("[API v1] Writing-style scoring skipped.")
+
+        return jsonify({
+            "api_version": "1.0",
+            "verdict": evidence["verdict"],
+            "reason": evidence["reason"],
+            "claim": evidence["claim"],
+            "language": evidence["language"],
+            "sources": evidence["sources"],
+            "writing_style_risk": writing_style_risk,
+            "evidence_status": {
+                "cached": evidence["cached"],
+                "providers": evidence["providers"],
+            },
+        })
+    except Exception:
+        logger.exception("[API v1] Verification error")
+        return jsonify({"error": "Verification failed. Please try again."}), 500
+
+
+@app.route("/api/v1/docs", methods=["GET"])
+def v1_docs():
+    """Return concise JSON documentation for the public v1 REST API."""
+    return jsonify({
+        "name": "FakeGuard AI Public Verification API",
+        "version": "1.0",
+        "verdicts": ["True", "False", "Misleading", "Unverified"],
+        "notes": [
+            "News matches are supporting coverage, not proof.",
+            "No matching evidence returns Unverified, never False.",
+            "writing_style_risk measures language patterns only, not factual truth.",
+        ],
+        "endpoints": [
+            {
+                "method": "GET",
+                "path": "/api/v1/health",
+                "description": "Service and model readiness check.",
+            },
+            {
+                "method": "POST",
+                "path": "/api/v1/verify",
+                "rate_limit": "20 per minute",
+                "request_body": {
+                    "text": "string (required, 20 to 20000 chars)",
+                    "language": "string (optional: en, hi, mr)",
+                },
+                "response_fields": [
+                    "verdict", "reason", "claim", "language",
+                    "sources", "writing_style_risk", "evidence_status",
+                ],
+            },
+        ],
+    })
+
+
 @app.route("/api/report", methods=["POST"])
 @rate_limit("10 per minute")
 def report_wrong_result():
