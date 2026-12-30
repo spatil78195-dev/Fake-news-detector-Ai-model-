@@ -275,25 +275,26 @@ def _start_scheduler() -> None:
             misfire_grace_time = 600,       # allow up to 10-min late start
         )
 
-        # ── Job 2: Weekly retrain ────────────────────────────────────────────
-        _scheduler.add_job(
-            func     = retrain_model,
-            trigger  = CronTrigger(
-                day_of_week = RETRAIN_DAY_OF_WEEK,
-                hour        = RETRAIN_HOUR,
-                minute      = 0,
-            ),
-            id       = "weekly_retrain",
-            name     = "Weekly Model Retrain",
-            replace_existing = True,
-            misfire_grace_time = 3600,      # allow up to 1-hour late start
-        )
+        # ── Job 2: Weekly retrain (disabled in Phase 2 — no auto-label retraining) ──
+        if os.getenv("AUTO_RETRAIN_ENABLED", "false").lower() == "true":
+            _scheduler.add_job(
+                func     = retrain_model,
+                trigger  = CronTrigger(
+                    day_of_week = RETRAIN_DAY_OF_WEEK,
+                    hour        = RETRAIN_HOUR,
+                    minute      = 0,
+                ),
+                id       = "weekly_retrain",
+                name     = "Weekly Model Retrain (disabled for auto-labels)",
+                replace_existing = True,
+                misfire_grace_time = 3600,
+            )
 
         _scheduler.start()
         logger.info(
             "[Scheduler] Started — fetch daily at %02d:00 UTC | "
-            "retrain every %s at %02d:00 UTC",
-            FETCH_HOUR, RETRAIN_DAY_OF_WEEK.upper(), RETRAIN_HOUR,
+            "auto-label retrain DISABLED",
+            FETCH_HOUR,
         )
 
     except ImportError:

@@ -172,9 +172,8 @@ def fetch_and_store() -> int:
                 if not url or not title:
                     continue
 
-                # Auto-label using current model
-                label_info = _auto_label(title, description, content)
-
+                # Phase 2: Do NOT auto-label fetched articles with our own model.
+                # Storing self-generated labels creates feedback loops if ever used in training.
                 doc = {
                     "url":          url,
                     "title":        title,
@@ -183,19 +182,16 @@ def fetch_and_store() -> int:
                     "source":       source_name,
                     "category":     category,
                     "published_at": published,
-                    "label":        label_info["label"],
-                    "confidence":   label_info["confidence"],
+                    "label":        None,
+                    "label_source": "unlabelled",
+                    "confidence":   None,
                     "fetched_at":   datetime.now(timezone.utc),
-                    "origin":       "newsapi",
+                    "origin":       "news_fetcher",
                 }
 
                 if insert_article(doc):
                     stored_count += 1
-                    lines.append(
-                        f"  [+] {title[:70]}  →  "
-                        f"{'REAL' if label_info['label']==1 else 'FAKE'}  "
-                        f"({label_info['confidence']:.1f}%)"
-                    )
+                    lines.append(f"  [+] {title[:70]}  (unlabelled)")
 
         except Exception as exc:
             err_msg = f"  [ERROR] Category '{category}': {exc}"
