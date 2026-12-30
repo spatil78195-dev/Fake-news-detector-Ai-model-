@@ -16,6 +16,7 @@ python-dotenv>=1.0
 newspaper3k
 beautifulsoup4
 lxml
+lxml_html_clean
 requests
 
 # ── Feature: Image analysis ───────────────────────────────────────────────────

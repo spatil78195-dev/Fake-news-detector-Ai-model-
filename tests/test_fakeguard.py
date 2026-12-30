@@ -183,6 +183,13 @@ class FakeGuardVerificationTests(unittest.TestCase):
             r = self.client.open(path, method=method)
             self.assertEqual(r.status_code, 401, f"{method} {path} should require auth")
 
+    def test_admin_login_fails_closed_when_password_unset(self) -> None:
+        with mock.patch.object(flask_app, "ADMIN_PASSWORD", ""):
+            r_login = self.client.post("/api/admin/login", json={"password": "anything"})
+            self.assertEqual(r_login.status_code, 503)
+            r_status = self.client.get("/api/admin/status")
+            self.assertEqual(r_status.status_code, 401)
+
     def test_telegram_bot_formatting_and_mocked_call(self) -> None:
         sample_result = {
             "verdict": "Unverified",

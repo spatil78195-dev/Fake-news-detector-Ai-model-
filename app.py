@@ -137,7 +137,7 @@ except Exception as _e:
     logger.warning("[App] Retrainer unavailable: %s", _e)
     def retrain_model(): return {"success": False, "message": "Retrainer not available."}
 
-# ── Config (strictly required secrets — NO defaults) ─────────────────────────
+# ── Config (no hardcoded secrets or default passwords) ────────────────────────
 def _require_env(name: str) -> str:
     value = os.getenv(name, "").strip()
     if not value:
@@ -147,8 +147,13 @@ def _require_env(name: str) -> str:
         )
     return value
 
-ADMIN_PASSWORD        = _require_env("ADMIN_PASSWORD")
 SECRET_KEY            = _require_env("SECRET_KEY")
+ADMIN_PASSWORD        = os.getenv("ADMIN_PASSWORD", "").strip()
+if not ADMIN_PASSWORD:
+    logger.warning(
+        "[Admin] ADMIN_PASSWORD is not set — admin login is DISABLED (fail-closed) "
+        "until ADMIN_PASSWORD is configured in environment variables."
+    )
 IS_PRODUCTION         = os.getenv("FLASK_ENV", "production").lower() == "production"
 FETCH_HOUR            = int(os.getenv("FETCH_HOUR", "7"))
 RETRAIN_DAY_OF_WEEK   = os.getenv("RETRAIN_DAY_OF_WEEK", "mon")
@@ -228,6 +233,8 @@ def _is_admin_authenticated() -> bool:
 
 
 def _verify_admin_password(candidate: str) -> bool:
+    if not ADMIN_PASSWORD:
+        return False
     if not isinstance(candidate, str) or not candidate:
         return False
     return hmac.compare_digest(
@@ -837,6 +844,11 @@ def admin_dashboard():
 @rate_limit("5 per minute")
 def admin_login():
     """Authenticate admin session using ADMIN_PASSWORD."""
+    if not ADMIN_PASSWORD:
+        return jsonify({
+            "error": "Admin login is disabled because ADMIN_PASSWORD is not configured on the server."
+        }), 503
+
     data = request.get_json(silent=True) or {}
     password = data.get("password", "")
     if not _verify_admin_password(password):
