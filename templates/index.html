@@ -1,211 +1,412 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FakeGuard AI — Verify news before you share</title>
-  <meta name="description"
-        content="Evidence-first news verification for English, Hindi, and Marathi. Check text, links, images, and audio with fact-check and news sources." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✓</text></svg>" />
 
-  <!-- Noto Sans for English and Devanagari -->
+  <!-- SEO Meta -->
+  <title>Fake News Detector — AI-Powered Misinformation Detection</title>
+  <meta name="description"
+        content="AI-powered fake news detector using machine learning. Paste any news article and get an instant verdict — Fake or Real — with confidence scores." />
+
+  <!-- Favicon -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔍</text></svg>" />
+
+  <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
 
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- jsPDF CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- Main Stylesheet -->
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='features.css') }}" />
 </head>
 <body>
-  <a href="#main-content" class="skip-link">Skip to verification box</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a href="/" class="brand" aria-label="FakeGuard AI home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-        </span>
-        <span class="brand-name">FakeGuard AI</span>
-      </a>
+  <!-- Animated background orbs -->
+  <div class="bg-orbs" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
 
-      <button type="button" id="theme-toggle" class="icon-btn" aria-label="Switch to dark mode" aria-pressed="false">
-        <span id="theme-icon" aria-hidden="true">🌙</span>
-        <span id="theme-label" class="theme-label">Dark</span>
-      </button>
-    </div>
-  </header>
+  <div class="wrapper">
 
-  <main id="main-content" class="container main-shell">
-    <!-- Compact hero so the input card is immediately visible without scrolling -->
+    <!-- ══════════════════ NAVIGATION ══════════════════ -->
+    <nav class="navbar" role="navigation" aria-label="Main navigation">
+      <div class="nav-logo">
+        <div class="logo-icon" aria-hidden="true">🔍</div>
+        FakeGuard AI
+      </div>
+      <span class="nav-badge">ML-Powered · v2.0</span>
+    </nav>
+
+    <!-- ══════════════════ HERO ══════════════════ -->
     <section class="hero" aria-labelledby="hero-heading">
-      <h1 id="hero-heading">Verify news before you share</h1>
-      <p class="hero-sub">Check claims in English, Hindi, or Marathi against fact-checks and news coverage.</p>
+      <div class="hero-tag" aria-hidden="true">AI-Powered Detection</div>
+
+      <h1 id="hero-heading">
+        <span id="typing-target">Detect Fake News</span><span class="cursor" aria-hidden="true">|</span>
+      </h1>
+
+      <p>
+        Paste any news article below and our machine learning model will analyze it
+        in seconds — delivering a Fake or Real verdict with confidence scores.
+      </p>
+
+      <!-- Session stats bar -->
+      <div class="stats-bar" role="region" aria-label="Session statistics">
+        <div class="stat-item">
+          <span class="stat-value" id="total-analyzed">0</span>
+          <div class="stat-label">Analyzed</div>
+        </div>
+        <div class="stat-item">
+          <span class="stat-value stat-fake" id="total-fake">0</span>
+          <div class="stat-label">Fake Found</div>
+        </div>
+        <div class="stat-item">
+          <span class="stat-value stat-real" id="total-real">0</span>
+          <div class="stat-label">Real Found</div>
+        </div>
+        <div class="stat-item">
+          <span class="stat-value" id="session-accuracy">—</span>
+          <div class="stat-label">Session Ratio</div>
+        </div>
+      </div>
     </section>
 
-    <!-- Single large search-first input card with 4 tabs -->
-    <section class="card input-card" aria-label="Verify news input">
-      <div class="tabs" role="tablist" aria-label="Input type">
-        <button type="button" class="tab-btn active" id="tab-text" role="tab" aria-selected="true" aria-controls="panel-text" data-tab="text">
-          Text
-        </button>
-        <button type="button" class="tab-btn" id="tab-link" role="tab" aria-selected="false" aria-controls="panel-link" tabindex="-1" data-tab="link">
-          Link
-        </button>
-        <button type="button" class="tab-btn" id="tab-image" role="tab" aria-selected="false" aria-controls="panel-image" tabindex="-1" data-tab="image">
-          Image
-        </button>
-        <button type="button" class="tab-btn" id="tab-voice" role="tab" aria-selected="false" aria-controls="panel-voice" tabindex="-1" data-tab="voice">
-          Voice
-        </button>
+    <!-- ══════════════════ ADVANCED FEATURES ══════════════════ -->
+    <section class="features-section page-intro-section" aria-labelledby="features-heading">
+      <div class="features-section-header">
+        <h2 id="features-heading">Advanced Features</h2>
+        <p>Explore deep-fake detection, source credibility, and multi-language support</p>
       </div>
 
-      <!-- Tab Panel: Text -->
-      <div id="panel-text" class="tab-panel active" role="tabpanel" aria-labelledby="tab-text">
-        <label for="text-input" class="sr-only">Paste a news headline or article text</label>
-        <textarea
-          id="text-input"
-          class="text-input"
-          rows="4"
-          placeholder="Paste a headline, claim, or article in English, हिंदी, or मराठी…"
-          aria-describedby="text-hint"
-        ></textarea>
-        <div class="input-footer">
-          <span id="text-hint" class="hint-text">0 characters · Min 20</span>
-          <div class="action-group">
-            <button type="button" id="text-clear-btn" class="btn btn-secondary">Clear</button>
-            <button type="button" id="text-submit-btn" class="btn btn-primary">Verify</button>
+      <!-- Tab bar -->
+      <div class="feat-tabs" role="tablist">
+        <button class="feat-tab-btn active" data-tab="url" role="tab">🔗 URL Checker</button>
+        <button class="feat-tab-btn" data-tab="image" role="tab">🖼️ Image Forensics</button>
+        <button class="feat-tab-btn" data-tab="voice" role="tab">🎙️ Voice Analysis</button>
+        <button class="feat-tab-btn" data-tab="lang" role="tab">🌍 Multi-Language</button>
+      </div>
+
+      <div class="glass-card">
+        <!-- Panel 1: URL -->
+        <div id="feat-url" class="feat-panel active" role="tabpanel">
+          <div class="feat-input-group">
+            <label class="feat-label" for="url-input">News Article URL</label>
+            <input type="url" id="url-input" class="feat-url-input" placeholder="https://example.com/news-article..." />
+          </div>
+          <button id="url-analyze-btn" class="btn-primary" style="width:100%">Analyze URL</button>
+          
+          <div id="url-loading" class="feat-loading">
+            <div class="spinner"></div> Extracting & Analyzing...
+          </div>
+          <div id="url-error" class="feat-error"></div>
+          <div id="url-result"></div>
+        </div>
+
+        <!-- Panel 2: Image -->
+        <div id="feat-image" class="feat-panel" role="tabpanel">
+          <div class="feat-label">Upload News Image</div>
+          <div id="img-dropzone" class="feat-upload-zone">
+            <input type="file" id="img-file-input" accept="image/*" />
+            <div class="upload-icon">🖼️</div>
+            <div class="upload-label">Drag & drop an image here or click to browse</div>
+            <div class="upload-hint">Supports JPG, PNG, WEBP (Max 10MB)</div>
+            <div id="img-filename" class="upload-filename"></div>
+          </div>
+          <button id="img-analyze-btn" class="btn-primary" style="width:100%;margin-top:16px">Run Image Forensics</button>
+
+          <img id="img-preview-orig" style="display:none;width:100%;max-height:200px;object-fit:contain;margin-top:16px;border-radius:var(--radius-md)" alt="Preview" />
+
+          <div id="img-loading" class="feat-loading">
+            <div class="spinner"></div> Running ELA & Metadata Analysis...
+          </div>
+          <div id="img-error" class="feat-error"></div>
+          <div id="img-result"></div>
+        </div>
+
+        <!-- Panel 3: Voice -->
+        <div id="feat-voice" class="feat-panel" role="tabpanel">
+          <div class="feat-label">Upload Audio News</div>
+          <div id="voice-dropzone" class="feat-upload-zone">
+            <input type="file" id="voice-file-input" accept="audio/*" />
+            <div class="upload-icon">🎙️</div>
+            <div class="upload-label">Drag & drop an audio file or click to browse</div>
+            <div class="upload-hint">Supports WAV, MP3, OGG (Max 25MB)</div>
+            <div id="voice-filename" class="upload-filename"></div>
+          </div>
+          <button id="voice-analyze-btn" class="btn-primary" style="width:100%;margin-top:16px">Transcribe & Analyze</button>
+
+          <div id="voice-loading" class="feat-loading">
+            <div class="spinner"></div> Transcribing audio...
+          </div>
+          <div id="voice-error" class="feat-error"></div>
+          <div id="voice-result"></div>
+        </div>
+
+        <!-- Panel 4: Language -->
+        <div id="feat-lang" class="feat-panel" role="tabpanel">
+          <div class="feat-input-group">
+            <label class="feat-label" for="lang-input">Non-English News Text (Hindi/Marathi)</label>
+            <textarea id="lang-input" class="feat-text-input" placeholder="Paste Hindi or Marathi news text here..."></textarea>
+          </div>
+          <button id="lang-analyze-btn" class="btn-primary" style="width:100%">Translate & Analyze</button>
+
+          <div id="lang-loading" class="feat-loading">
+            <div class="spinner"></div> Detecting language & Translating...
+          </div>
+          <div id="lang-error" class="feat-error"></div>
+          <div id="lang-result"></div>
+        </div>
+
+      </div>
+    </section>
+
+
+    <!-- ══════════════════ HOW IT WORKS ══════════════════ -->
+    <section class="features-section how-it-works-section" aria-labelledby="how-it-works-heading">
+      <div class="features-section-header">
+        <h2 id="how-it-works-heading">How It Works</h2>
+        <p>ML Pipeline — from raw text to Fake or Real verdict</p>
+      </div>
+
+      <div class="glass-card" role="region" aria-label="How the model works">
+        <ol class="how-it-works-steps">
+          <li style="display:flex;gap:12px;align-items:flex-start">
+            <span style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:800;flex-shrink:0">1</span>
+            <div>
+              <div style="font-size:0.83rem;font-weight:600;color:var(--text-primary)">Text Preprocessing</div>
+              <div style="font-size:0.75rem;color:var(--text-muted)">Lowercase, remove URLs, punctuation &amp; stopwords, then stem</div>
+            </div>
+          </li>
+          <li style="display:flex;gap:12px;align-items:flex-start">
+            <span style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:800;flex-shrink:0">2</span>
+            <div>
+              <div style="font-size:0.83rem;font-weight:600;color:var(--text-primary)">TF-IDF Vectorization</div>
+              <div style="font-size:0.75rem;color:var(--text-muted)">Convert text to trigram TF-IDF features</div>
+            </div>
+          </li>
+          <li style="display:flex;gap:12px;align-items:flex-start">
+            <span style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:800;flex-shrink:0">3</span>
+            <div>
+              <div style="font-size:0.83rem;font-weight:600;color:var(--text-primary)">ML Classifier</div>
+              <div style="font-size:0.75rem;color:var(--text-muted)">Balanced LinearSVC with calibrated probabilities</div>
+            </div>
+          </li>
+          <li style="display:flex;gap:12px;align-items:flex-start">
+            <span style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:0.7rem;font-weight:800;flex-shrink:0">4</span>
+            <div>
+              <div style="font-size:0.83rem;font-weight:600;color:var(--text-primary)">Confidence Score</div>
+              <div style="font-size:0.75rem;color:var(--text-muted)">Probability + heuristic pattern signals</div>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ══════════════════ MAIN GRID ══════════════════ -->
+    <div class="main-grid main-grid--analyzer">
+
+      <!-- ─── LEFT COLUMN: Input + Result ─── -->
+      <div>
+
+        <!-- Input card -->
+        <div class="glass-card" role="main">
+          <div class="card-header">
+            <div class="card-icon" aria-hidden="true">📝</div>
+            <div>
+              <div class="card-title">Paste News Article</div>
+              <div class="card-subtitle">Supports any language — model trained on English news</div>
+            </div>
+          </div>
+
+          <div class="textarea-wrapper">
+            <label for="news-input" class="sr-only">News article text</label>
+            <textarea
+              id="news-input"
+              placeholder="Paste the full news article here…&#10;&#10;Example: 'The Federal Reserve raised interest rates by 25 basis points on Wednesday, citing persistent inflation…'"
+              aria-label="News article text"
+              aria-describedby="char-counter"
+            ></textarea>
+          </div>
+          <div id="char-counter" class="char-counter">0 characters</div>
+
+          <!-- Error message -->
+          <div id="error-msg" class="error-msg" role="alert" aria-live="polite">
+            <span id="error-text"></span>
+          </div>
+
+          <!-- Action buttons -->
+          <div class="btn-row" style="margin-top:16px">
+            <button id="analyze-btn" class="btn-primary" aria-label="Analyze news article">
+              <div id="btn-spinner" class="spinner" role="status" aria-label="Analyzing"></div>
+              <span id="btn-text">🔍 Analyze Article</span>
+            </button>
+            <button id="clear-btn" class="btn-secondary" aria-label="Clear input">✕ Clear</button>
+          </div>
+          <div style="font-size:0.75rem;color:var(--text-muted);margin-top:8px">
+            Tip: Press <kbd style="background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:4px;font-size:0.7rem">Ctrl + Enter</kbd> to analyze
           </div>
         </div>
-      </div>
 
-      <!-- Tab Panel: Link -->
-      <div id="panel-link" class="tab-panel" role="tabpanel" aria-labelledby="tab-link" hidden>
-        <label for="link-input" class="sr-only">Paste a news article URL</label>
-        <input
-          type="url"
-          id="link-input"
-          class="url-input"
-          placeholder="https://example.com/news-article"
-          autocomplete="url"
-        />
-        <div class="input-footer">
-          <span class="hint-text">Public http/https article links only</span>
-          <button type="button" id="link-submit-btn" class="btn btn-primary">Check link</button>
+        <!-- ─── Result card ─── -->
+        <div id="result-card" class="result-card" role="region" aria-label="Prediction result" aria-live="polite" style="display:none">
+
+          <div class="result-top">
+            <div class="result-badge">
+              <span id="result-emoji" class="result-emoji" aria-hidden="true">🚨</span>
+              <div>
+                <div style="font-size:0.78rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:2px">Verdict</div>
+                <div id="result-label" class="result-label">Fake</div>
+              </div>
+            </div>
+
+            <!-- Confidence ring -->
+            <div class="confidence-ring" data-tooltip="Model confidence">
+              <svg width="80" height="80" viewBox="0 0 80 80" aria-hidden="true">
+                <circle class="ring-bg" cx="40" cy="40" r="34" />
+                <circle id="ring-fill" class="ring-fill" cx="40" cy="40" r="34" />
+              </svg>
+              <div class="ring-text">
+                <span id="ring-pct" class="ring-pct">0%</span>
+                <span class="ring-sub">conf.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Probability bars -->
+          <div class="prob-bars" aria-label="Probability breakdown">
+            <div class="prob-row">
+              <span class="prob-label" style="color:var(--fake-color)">Fake</span>
+              <div class="prob-bar-bg" role="progressbar" aria-label="Fake probability">
+                <div id="fake-prob-bar" class="prob-bar-fill fake"></div>
+              </div>
+              <span id="fake-prob-pct" class="prob-pct" style="color:var(--fake-color)">0%</span>
+            </div>
+            <div class="prob-row">
+              <span class="prob-label" style="color:var(--real-color)">Real</span>
+              <div class="prob-bar-bg" role="progressbar" aria-label="Real probability">
+                <div id="real-prob-bar" class="prob-bar-fill real"></div>
+              </div>
+              <span id="real-prob-pct" class="prob-pct" style="color:var(--real-color)">0%</span>
+            </div>
+          </div>
+
+          <!-- Meta chips -->
+          <div class="result-meta">
+            <span class="meta-chip">📝 <span id="result-word-count">— words</span></span>
+            <span class="meta-chip">🕐 <span id="result-time">—</span></span>
+          </div>
         </div>
-      </div>
 
-      <!-- Tab Panel: Image -->
-      <div id="panel-image" class="tab-panel" role="tabpanel" aria-labelledby="tab-image" hidden>
-        <div id="image-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload an image file">
-          <input type="file" id="image-input" accept=".jpg,.jpeg,.png,.gif,.webp,.bmp,image/*" hidden />
-          <p class="dropzone-title">Drop an image here or click to choose</p>
-          <p class="hint-text">JPG, PNG, WEBP, GIF, BMP · Max 10 MB</p>
-          <p id="image-filename" class="file-name"></p>
+        <!-- Download report button -->
+        <button id="download-btn" class="btn-download hidden" aria-label="Download PDF report">
+          &#8681; Download PDF Report
+        </button>
+
+        <!-- ─── Prediction History ─── -->
+        <section class="history-section" aria-labelledby="history-heading">
+          <div class="section-header">
+            <h2 id="history-heading" class="section-title">📋 Prediction History</h2>
+            <button id="history-clear" class="btn-clear" aria-label="Clear prediction history">Clear</button>
+          </div>
+
+          <div class="glass-card" style="padding:0;overflow:hidden">
+            <div class="history-table-wrapper">
+              <table class="history-table" aria-label="Prediction history">
+                <thead>
+                  <tr>
+                    <th scope="col">Article Snippet</th>
+                    <th scope="col">Verdict</th>
+                    <th scope="col">Confidence</th>
+                    <th scope="col">Time</th>
+                  </tr>
+                </thead>
+                <tbody id="history-body">
+                  <tr>
+                    <td colspan="4" class="history-empty">No predictions yet. Analyze an article above!</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </div><!-- end left column -->
+
+      <!-- ─── RIGHT SIDEBAR ─── -->
+      <aside class="sidebar" role="complementary" aria-label="Stats and samples">
+
+        <!-- Chart card -->
+        <div class="glass-card" role="region" aria-label="Session statistics chart">
+          <div class="card-header">
+            <div class="card-icon" aria-hidden="true">📊</div>
+            <div>
+              <div class="card-title">Session Stats</div>
+              <div class="card-subtitle">Fake vs Real distribution</div>
+            </div>
+          </div>
+
+          <div class="chart-wrapper">
+            <canvas id="stats-chart" width="200" height="200" aria-label="Doughnut chart of fake vs real predictions"></canvas>
+            <div class="chart-center-label" aria-hidden="true">
+              <span id="chart-center-num" class="big-num">0</span>
+              <span class="small-txt">analyzed</span>
+            </div>
+          </div>
+
+          <div class="chart-legend" aria-label="Chart legend">
+            <div class="legend-dot"><div class="dot fake"></div> Fake</div>
+            <div class="legend-dot"><div class="dot real"></div> Real</div>
+          </div>
         </div>
-        <img id="image-preview" class="image-preview" alt="Selected image preview" hidden />
-        <div class="input-footer">
-          <span class="hint-text">Runs Error Level Analysis &amp; metadata checks</span>
-          <button type="button" id="image-submit-btn" class="btn btn-primary">Analyze image</button>
+
+        <!-- Sample articles card -->
+        <div class="glass-card" role="region" aria-label="Sample articles">
+          <div class="card-header">
+            <div class="card-icon" aria-hidden="true">📰</div>
+            <div>
+              <div class="card-title">Try a Sample</div>
+              <div class="card-subtitle">Click to auto-fill the input</div>
+            </div>
+          </div>
+
+          <div id="samples-grid" class="samples-grid" role="list">
+            <!-- Loaded dynamically from /api/sample -->
+            <div class="skeleton" style="height:48px;border-radius:12px"></div>
+            <div class="skeleton" style="height:48px;border-radius:12px;margin-top:10px"></div>
+            <div class="skeleton" style="height:48px;border-radius:12px;margin-top:10px"></div>
+          </div>
         </div>
-      </div>
 
-      <!-- Tab Panel: Voice -->
-      <div id="panel-voice" class="tab-panel" role="tabpanel" aria-labelledby="tab-voice" hidden>
-        <div id="voice-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload an audio file">
-          <input type="file" id="voice-input" accept=".wav,.mp3,.ogg,.flac,.m4a,.aiff,audio/*" hidden />
-          <p class="dropzone-title">Drop an audio clip here or click to choose</p>
-          <p class="hint-text">WAV (recommended), MP3, OGG, FLAC, M4A · Max 25 MB</p>
-          <p id="voice-filename" class="file-name"></p>
-        </div>
-        <div class="input-footer">
-          <span class="hint-text">Transcribes speech, then checks the claim</span>
-          <button type="button" id="voice-submit-btn" class="btn btn-primary">Transcribe &amp; verify</button>
-        </div>
-      </div>
-    </section>
+      </aside>
 
-    <!-- Error state -->
-    <div id="error-banner" class="alert-error" role="alert" aria-live="assertive" hidden></div>
+    </div><!-- end main-grid -->
 
-    <!-- Loading skeleton -->
-    <section id="loading-skeleton" class="card result-skeleton" aria-live="polite" aria-label="Verifying claim" hidden>
-      <div class="skeleton skel-pill"></div>
-      <div class="skeleton skel-line skel-wide"></div>
-      <div class="skeleton skel-line skel-mid"></div>
-      <div class="skeleton skel-block"></div>
-      <div class="skeleton skel-block"></div>
-    </section>
-
-    <!-- Empty state -->
-    <section id="empty-state" class="empty-state" aria-live="polite">
-      <p>Paste a claim, news link, screenshot, or audio clip above to check available fact-checks and news coverage.</p>
-    </section>
-
-    <!-- Result card (order: verdict, short reason, sources, collapsible details) -->
-    <section id="result-card" class="card result-card" aria-live="polite" aria-label="Verification result" hidden>
-      <!-- 1. Verdict -->
-      <div id="verdict-banner" class="verdict-banner verdict-unverified">
-        <span id="verdict-icon" class="verdict-icon" aria-hidden="true">?</span>
-        <span id="verdict-text" class="verdict-text">Unverified</span>
-      </div>
-
-      <!-- 2. Short reason -->
-      <p id="result-reason" class="result-reason"></p>
-
-      <!-- 3. Sources -->
-      <div class="sources-section" id="sources-section">
-        <h2 class="section-label">Sources</h2>
-        <div id="sources-list" class="sources-list"></div>
-      </div>
-
-      <!-- Actions: Share + Report wrong result -->
-      <div class="result-actions">
-        <button type="button" id="share-btn" class="btn btn-secondary">Share result</button>
-        <button type="button" id="report-toggle-btn" class="btn btn-secondary">Report wrong result</button>
-        <span id="share-feedback" class="hint-text" aria-live="polite"></span>
-      </div>
-
-      <!-- Inline report form -->
-      <form id="report-form" class="report-form" hidden>
-        <label for="report-note" class="report-label">What looks wrong about this result?</label>
-        <textarea id="report-note" class="text-input report-textarea" rows="2" maxlength="1000" placeholder="Optional note or link to a better source…"></textarea>
-        <div class="action-group">
-          <button type="button" id="report-cancel-btn" class="btn btn-secondary">Cancel</button>
-          <button type="submit" id="report-submit-btn" class="btn btn-primary">Send report</button>
-        </div>
-        <p id="report-status" class="hint-text" aria-live="polite"></p>
-      </form>
-
-      <!-- 4. Collapsible details -->
-      <details class="details-panel" id="details-panel">
-        <summary>Details &amp; writing style risk</summary>
-        <div id="details-body" class="details-body"></div>
-      </details>
-    </section>
-
-    <!-- Recent checks -->
-    <section class="recent-section" aria-labelledby="recent-heading">
-      <div class="recent-header">
-        <h2 id="recent-heading" class="section-label">Recent checks</h2>
-        <button type="button" id="recent-clear-btn" class="link-btn">Clear</button>
-      </div>
-      <div id="recent-list" class="recent-list">
-        <p class="hint-text">Your recent checks will appear here (stored only in this browser).</p>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container">
-      <p class="disclaimer">
-        <strong>Disclaimer:</strong> FakeGuard AI assists with verification using public fact-checks, news search, and language-style analysis.
-        A missing match means <em>Unverified</em>, not <em>False</em>. Always confirm important claims with multiple trusted sources.
+    <!-- ══════════════════ FOOTER ══════════════════ -->
+    <footer class="footer" role="contentinfo">
+      <p>
+        Built with ❤️ using <strong>Python</strong>, <strong>Flask</strong> &amp; <strong>Scikit-learn</strong> ·
+        Model trained on the <a href="https://www.kaggle.com/datasets/clmentbisaillon/fake-and-real-news-dataset" target="_blank" rel="noopener">ISOT Fake News Dataset</a>
       </p>
-    </div>
-  </footer>
+      <p style="margin-top:6px">⚠ This tool is for educational purposes. Always verify news from multiple trusted sources.</p>
+    </footer>
 
+  </div><!-- end wrapper -->
+
+  <!-- Screen-reader only utility class -->
+  <style>.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border-width:0}</style>
+
+  <!-- Main Script -->
   <script src="{{ url_for('static', filename='script.js') }}"></script>
+  <script src="{{ url_for('static', filename='features.js') }}"></script>
 </body>
 </html>

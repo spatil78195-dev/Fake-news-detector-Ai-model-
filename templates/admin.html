@@ -14,36 +14,6 @@
 
 <body>
 
-<!-- ═══════════════════════ LOGIN GATE ═══════════════════════ -->
-<div id="admin-login-overlay" style="display:{% if authenticated %}none{% else %}flex{% endif %};position:fixed;inset:0;z-index:1000;background:var(--bg-primary,#0b0f19);align-items:center;justify-content:center;padding:1rem;">
-  <div class="card" style="width:100%;max-width:400px;">
-    <div class="card-header">
-      <span>🛡️ FakeGuard AI — Admin Login</span>
-    </div>
-    <div class="card-body">
-      <p class="card-desc">Sign in with your admin password to access system status, logs, news fetch, and model controls.</p>
-      <form id="admin-login-form">
-        <div class="input-group" style="margin-bottom:1rem;">
-          <label for="login-password" class="input-label">Admin Password</label>
-          <input
-            type="password"
-            id="login-password"
-            class="admin-input"
-            placeholder="Enter admin password…"
-            autocomplete="current-password"
-            required
-          />
-        </div>
-        <div id="login-error" class="retrain-result retrain-error" style="display:none;margin-bottom:1rem;"></div>
-        <button type="submit" class="btn btn-primary" id="login-submit-btn" style="width:100%;">Sign In</button>
-      </form>
-      <div style="margin-top:1rem;text-align:center;">
-        <a href="/" style="color:var(--text-secondary,#94a3b8);font-size:0.85rem;text-decoration:none;">← Back to App</a>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- ═══════════════════════ SIDEBAR ═══════════════════════ -->
 <aside class="sidebar" id="sidebar">
   <div class="sidebar-logo">
@@ -73,9 +43,6 @@
   </nav>
 
   <div class="sidebar-bottom">
-    <button type="button" id="logout-btn" class="nav-link" style="width:100%;background:none;border:none;text-align:left;cursor:pointer;font:inherit;">
-      <span class="nav-icon">🚪</span> Log Out
-    </button>
     <a href="/" class="nav-link">
       <span class="nav-icon">🔙</span> Back to App
     </a>
@@ -226,8 +193,18 @@
           <!-- Result banner -->
           <div class="retrain-result" id="retrain-result" style="display:none;"></div>
 
-          <!-- Button (session-authenticated) -->
+          <!-- Auth + Button -->
           <div class="retrain-form" id="retrain-form">
+            <div class="input-group">
+              <label for="admin-password" class="input-label">Admin Password</label>
+              <input
+                type="password"
+                id="admin-password"
+                class="admin-input"
+                placeholder="Enter admin password…"
+                autocomplete="off"
+              />
+            </div>
             <button class="btn btn-primary" id="retrain-btn">
               <span id="retrain-btn-text">🚀 Start Retrain</span>
             </button>
@@ -357,34 +334,7 @@
 <script>
 'use strict';
 
-let _isAuthenticated = {{ 'true' if authenticated else 'false' }};
-
 // ── Utilities ──────────────────────────────────────────────────────────────
-
-function escHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
-
-function showLoginOverlay() {
-  _isAuthenticated = false;
-  if (_autoRefreshInterval) {
-    clearInterval(_autoRefreshInterval);
-    _autoRefreshInterval = null;
-  }
-  const overlay = document.getElementById('admin-login-overlay');
-  if (overlay) overlay.style.display = 'flex';
-}
-
-function hideLoginOverlay() {
-  _isAuthenticated = true;
-  const overlay = document.getElementById('admin-login-overlay');
-  if (overlay) overlay.style.display = 'none';
-}
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -429,14 +379,9 @@ function initNav() {
 // ── Fetch helpers ──────────────────────────────────────────────────────────
 
 async function apiFetch(url, opts = {}) {
-  const r = await fetch(url, { credentials: 'same-origin', ...opts });
-  if (r.status === 401) {
-    showLoginOverlay();
-    throw new Error('Authentication required.');
-  }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || data.message || `HTTP ${r.status}`);
-  return data;
+  const r = await fetch(url, opts);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
 }
 
 // ── Populate status cards ──────────────────────────────────────────────────
@@ -523,10 +468,10 @@ function renderVersions(versions) {
 
   tbody.innerHTML = versions.map(v => `
     <tr class="${v.is_active ? 'row-active' : ''}">
-      <td class="mono">${escHtml(v.version_id || '—')}</td>
-      <td>${escHtml(fmtDate(v.trained_at))}</td>
-      <td>${escHtml(fmtAcc(v.accuracy))}</td>
-      <td>${escHtml(fmtNum(v.samples))}</td>
+      <td class="mono">${v.version_id || '—'}</td>
+      <td>${fmtDate(v.trained_at)}</td>
+      <td>${fmtAcc(v.accuracy)}</td>
+      <td>${fmtNum(v.samples)}</td>
       <td>
         ${v.is_active
           ? '<span class="badge badge-success">● Active</span>'
@@ -546,14 +491,14 @@ function renderRuns(runs) {
   }
   tbody.innerHTML = runs.map(r => `
     <tr>
-      <td>${escHtml(fmtDate(r.started_at))}</td>
-      <td>${r.duration_sec != null ? escHtml(r.duration_sec) + 's' : '—'}</td>
-      <td>${escHtml(fmtAcc(r.accuracy))}</td>
-      <td>${escHtml(fmtNum(r.samples_total))}</td>
+      <td>${fmtDate(r.started_at)}</td>
+      <td>${r.duration_sec != null ? r.duration_sec + 's' : '—'}</td>
+      <td>${fmtAcc(r.accuracy)}</td>
+      <td>${fmtNum(r.samples_total)}</td>
       <td>${r.replaced_model
             ? '<span class="badge badge-success">Yes</span>'
             : '<span class="badge badge-danger">No</span>'}</td>
-      <td class="note-cell">${escHtml(r.notes || '—')}</td>
+      <td class="note-cell">${r.notes || '—'}</td>
     </tr>
   `).join('');
 }
@@ -644,11 +589,15 @@ function stopTrainingUX(message, success) {
 }
 
 document.getElementById('retrain-btn').addEventListener('click', async () => {
+  const pw = document.getElementById('admin-password').value.trim();
+  if (!pw) { alert('Please enter the admin password.'); return; }
+
   startTrainingUX();
   try {
     const data = await apiFetch('/api/admin/retrain', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pw }),
     });
     stopTrainingUX(data.message || 'Retrain complete.', data.success);
     refreshAll();
@@ -668,6 +617,7 @@ document.getElementById('fetch-now-btn').addEventListener('click', async () => {
     const data = await apiFetch('/api/admin/fetch-now', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: document.getElementById('admin-password')?.value || '' }),
     });
     alert(data.message || 'Fetch triggered.');
     refreshAll();
@@ -676,51 +626,6 @@ document.getElementById('fetch-now-btn').addEventListener('click', async () => {
   } finally {
     btn.disabled = false;
     btn.textContent = '📡 Fetch Now';
-  }
-});
-
-// ── Login / Logout ─────────────────────────────────────────────────────────
-
-document.getElementById('admin-login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const pwInput = document.getElementById('login-password');
-  const errEl   = document.getElementById('login-error');
-  const btn     = document.getElementById('login-submit-btn');
-
-  errEl.style.display = 'none';
-  btn.disabled = true;
-  btn.textContent = 'Signing in…';
-
-  try {
-    const r = await fetch('/api/admin/login', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: pwInput.value }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      throw new Error(data.error || 'Invalid password.');
-    }
-    pwInput.value = '';
-    hideLoginOverlay();
-    await refreshAll();
-    await loadLogs();
-    startAutoRefresh();
-  } catch (err) {
-    errEl.textContent = err.message;
-    errEl.style.display = 'block';
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Sign In';
-  }
-});
-
-document.getElementById('logout-btn').addEventListener('click', async () => {
-  try {
-    await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' });
-  } finally {
-    showLoginOverlay();
   }
 });
 
@@ -737,9 +642,7 @@ document.getElementById('refresh-btn').addEventListener('click', refreshAll);
 let _autoRefreshInterval = null;
 
 function startAutoRefresh() {
-  if (_autoRefreshInterval) clearInterval(_autoRefreshInterval);
   _autoRefreshInterval = setInterval(async () => {
-    if (!_isAuthenticated) return;
     await refreshAll();
     if (_isTraining) await loadLogs();
   }, 8000); // every 8 seconds
@@ -750,11 +653,9 @@ function startAutoRefresh() {
 (async () => {
   startClock();
   initNav();
-  if (_isAuthenticated) {
-    await refreshAll();
-    await loadLogs();
-    startAutoRefresh();
-  }
+  await refreshAll();
+  await loadLogs();
+  startAutoRefresh();
 })();
 </script>
 </body>
