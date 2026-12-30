@@ -439,6 +439,35 @@ def predict():
         return jsonify({"error": "Prediction failed. Please try again."}), 500
 
 
+@app.route("/api/report", methods=["POST"])
+@rate_limit("10 per minute")
+def report_wrong_result():
+    """Accept user feedback when a verification result looks wrong."""
+    data = request.get_json(silent=True) or {}
+    claim = str(data.get("claim", "")).strip()[:500]
+    verdict = str(data.get("verdict", "")).strip()[:40]
+    note = str(data.get("note", "")).strip()[:1000]
+
+    if not claim and not note:
+        return jsonify({"error": "Please include a brief note or claim to report."}), 400
+
+    try:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        logs_dir = os.path.join(base_dir, "logs")
+        os.makedirs(logs_dir, exist_ok=True)
+        report_path = os.path.join(logs_dir, "reports.log")
+        ts = datetime.now(timezone.utc).isoformat()
+        safe_claim = claim.replace("\n", " ").replace("\r", " ")
+        safe_verdict = verdict.replace("\n", " ").replace("\r", " ")
+        safe_note = note.replace("\n", " ").replace("\r", " ")
+        with open(report_path, "a", encoding="utf-8") as fh:
+            fh.write(f"[{ts}] verdict={safe_verdict} | claim={safe_claim} | note={safe_note}\n")
+        return jsonify({"success": True, "message": "Thank you. Your feedback has been recorded."})
+    except Exception:
+        logger.exception("[Report] Failed to save user report")
+        return jsonify({"error": "Could not save your report right now. Please try again."}), 500
+
+
 @app.route("/api/sample", methods=["GET"])
 def sample_articles():
     """Return sample news articles for the frontend demo carousel."""
